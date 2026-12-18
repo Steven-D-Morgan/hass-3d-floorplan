@@ -50,7 +50,8 @@ Do these first: all are small, and together they would have *caught* several bug
 
 ## 🩹 Correctness & Robustness (remaining)
 
-- [ ] **Route OBJ/MTL load failures through `_showError` + share the model cache** `med · med` — the OBJ path still `throw`s inside async loader callbacks (often "Error: undefined"), never wires to the existing `_onLoadError`, and gets none of the GLB path's on-device caching.
+- [x] **Route OBJ/MTL load failures through `_showError`** `med · small` — _done (v2.6.0)._ All three OBJ/MTL `loader.load()` error callbacks were throwing from inside async callbacks (surfacing as "Uncaught Error: undefined") and now route through a hardened `_onLoadError` that accepts any shape of loader-error input, logs the file name and the real exception, and renders HA's error card.
+- [ ] **Share the model cache with the OBJ path** `med · small` — split from the bullet above. The OBJ path still uses plain `loader.load` with none of the GLB path's stale-while-revalidate on-device caching.
 - [ ] **Load-generation token** `med · med` — `rerender()` re-enters `display3dmodel()` without cancelling an in-flight fetch/parse; a stale `onLoad` can re-add duplicate lights/objects or touch a nulled renderer. Increment a `_loadToken` and bail stale callbacks.
 - [ ] **Extract one `readEntitySnapshot()` for init vs update paths** `med · med` — the hass setter resolves each entity's display value twice with independently-maintained logic that already differs (the `uom.pop()` fixup exists only in the init path) — exactly how drift bugs start.
 
