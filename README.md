@@ -96,6 +96,14 @@ obj2gltf --checkTransparency -i home.obj -o home.glb
 
 The GLB file is self-contained so you only need that one file to load the model.
 
+> ⚠️ **Heads-up: `obj2gltf` can re-split meshes and rename objects.** When your OBJ relies on the `object_name#` convention to merge multiple primitives into one logical object (e.g. `MALE_MANAQUIN#1`, `MALE_MANAQUIN#2` → `MALE_MANAQUIN`), `obj2gltf` can split them back out by material or group during conversion, re-suffixing them as `MALE_MANAQUIN_1`, `MALE_MANAQUIN_2`, etc. Any `object_id` binding that pointed at the clean name will silently stop matching.
+>
+> After converting, open the GLB in a viewer such as [gltf.report](https://gltf.report/) or three.js' editor and verify the object names your YAML uses still exist. If names were mangled, either:
+> - Rename the objects back in a tool like Blender and re-export to GLB, or
+> - Update each `object_id` in the card YAML to match the new names (list them in an `object_group` if a single logical object was split into several).
+>
+> The `gltfpack` compression path documented in [Performance tuning](#performance-tuning) runs with `-kn` for this exact reason — that flag preserves node names. `obj2gltf` has no equivalent flag today.
+
 ## Options
 
 | Name             | Type   | Default      | Description                                                                                                                                                                |

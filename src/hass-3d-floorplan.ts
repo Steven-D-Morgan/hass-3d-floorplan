@@ -463,19 +463,31 @@ export class Hass3dFloorplan extends LitElement {
   }
 
   public rerender(): void {
-    this._content.removeEventListener('dblclick', this._performActionListener);
-    this._content.removeEventListener('touchstart', this._performActionListener);
-    this._content.removeEventListener('keydown', this._performActionListener);
-    this._controls.removeEventListener('change', this._changeListener);
 
-    this._renderer.setAnimationLoop(null);
-    this._resizeObserver.disconnect();
+
+    if (this._content) {
+      this._content.removeEventListener('dblclick', this._performActionListener);
+      this._content.removeEventListener('touchstart', this._performActionListener);
+      this._content.removeEventListener('keydown', this._performActionListener);
+    }
+    if (this._controls) {
+      this._controls.removeEventListener('change', this._changeListener);
+    }
+
+    if (this._renderer) {
+      this._renderer.setAnimationLoop(null);
+    }
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+    }
     this._stopVisibilityWatch();
 
     this._teardownScene();
 
-    this._renderer.domElement.remove();
-    this._renderer = null;
+    if (this._renderer) {
+      this._renderer.domElement.remove();
+      this._renderer = null;
+    }
 
     this._states = null;
     this.hass = this._hass;
@@ -1498,7 +1510,7 @@ export class Hass3dFloorplan extends LitElement {
       let fileExt = this._config.objfile.split('?')[0].split('.').pop();
 
       if (fileExt == 'obj') {
-        
+
         if (this._config.mtlfile && this._config.mtlfile != '') {
           const mtlLoader: MTLLoader = new MTLLoader();
           mtlLoader.setPath(path);
@@ -1506,9 +1518,7 @@ export class Hass3dFloorplan extends LitElement {
             this._config.mtlfile,
             this._onLoaded3DMaterials.bind(this),
             this._onLoadMaterialProgress.bind(this),
-            function (error: ErrorEvent): void {
-              throw new Error(error.error);
-            },
+            this._onLoadError.bind(this),
           );
         } else {
           const objLoader: OBJLoader = new OBJLoader();
@@ -1516,9 +1526,7 @@ export class Hass3dFloorplan extends LitElement {
             path + this._config.objfile,
             this._onLoaded3DModel.bind(this),
             this._onLoadObjectProgress.bind(this),
-            function (error: ErrorEvent): void {
-              throw new Error(error.error);
-            },
+            this._onLoadError.bind(this),
           );
         }
         this._modeltype = ModelSource.OBJ;
@@ -1546,8 +1554,33 @@ export class Hass3dFloorplan extends LitElement {
     this._log('End Build Renderer');
   }
 
-  private _onLoadError(event: ErrorEvent): void {
-    this._showError(event.error);
+  private _onLoadError(event: any): void {
+
+
+    let message: string;
+    if (event instanceof Error) {
+      message = event.message;
+    } else if (event && (event as ErrorEvent).error) {
+      const err = (event as ErrorEvent).error;
+      message = err instanceof Error ? err.message : String(err);
+    } else if (event && typeof (event as any).message === 'string') {
+      message = (event as any).message;
+    } else if (typeof event === 'string') {
+      message = event;
+    } else {
+      message = 'Model failed to load (no further detail provided by the loader)';
+    }
+    const file = this._config && this._config.objfile ? this._config.objfile : 'model';
+    const fullMessage = `Failed to load ${file}: ${message}`;
+    console.error('hass-3d-floorplan: ' + fullMessage, event);
+    if (this._content) {
+      this._content.innerText = fullMessage;
+    }
+    try {
+      render(this._showError(fullMessage), this._card);
+    } catch (_e) {
+
+    }
   }
 
   private async _loadGLBModel(loader: GLTFLoader, path: string): Promise<void> {
@@ -1834,6 +1867,12 @@ export class Hass3dFloorplan extends LitElement {
 
     let imported_objects: THREE.Object3D[] = [];
 
+
+
+
+
+    object.updateMatrixWorld(true);
+
     object.traverse((element) => {
       imported_objects.push(element);
     });
@@ -1852,11 +1891,13 @@ export class Hass3dFloorplan extends LitElement {
 
         element.userData = { level: Number(found.groups?.level) };
         element.name = element.name.slice(6);
-        this._levels[Number(found.groups?.level)].add(element);
+
+
+        this._levels[Number(found.groups?.level)].attach(element);
         level = Number(found.groups?.level);
       } else {
         element.userData = { level: 0 };
-        this._levels[0].add(element);
+        this._levels[0].attach(element);
         level = 0;
       }
 
@@ -2037,20 +2078,39 @@ export class Hass3dFloorplan extends LitElement {
 
     this._levels.forEach((element, index) => {
       if (element) {
-        iconArray.push(html`
-          <div class="row" style="background-color:black;">
-            <font color="white">
-              <ha-icon
-                .icon=${`mdi:numeric-${index}-box-multiple`}
-                style=${this._displaylevels[index] ? 'opacity: 100%;' : 'opacity: 60%;'}
-                class="ha-icon-large"
-                .index=${index}
-                @click=${this._handleLevelClick.bind(this)}
-              >
-              </ha-icon>
-            </font>
-          </div>
-        `);
+        const opacity = this._displaylevels[index] ? '100%' : '60%';
+        if (index <= 9) {
+          iconArray.push(html`
+            <div class="row" style="background-color:black;">
+              <font color="white">
+                <ha-icon
+                  .icon=${`mdi:numeric-${index}-box-multiple`}
+                  style=${`opacity: ${opacity};`}
+                  class="ha-icon-large"
+                  .index=${index}
+                  @click=${this._handleLevelClick.bind(this)}
+                >
+                </ha-icon>
+              </font>
+            </div>
+          `);
+        } else {
+
+
+          iconArray.push(html`
+            <div class="row" style="background-color:black;">
+              <font color="white">
+                <div
+                  style=${`opacity: ${opacity}; width: 40px; height: 40px; line-height: 40px; text-align: center; border: 2px solid white; border-radius: 4px; font-size: 18px; font-weight: bold; cursor: pointer; box-sizing: border-box;`}
+                  .index=${index}
+                  @click=${this._handleLevelClick.bind(this)}
+                >
+                  ${index}
+                </div>
+              </font>
+            </div>
+          `);
+        }
       }
     });
 
@@ -2323,9 +2383,7 @@ export class Hass3dFloorplan extends LitElement {
       path + this._config.objfile,
       this._onLoaded3DModel.bind(this),
       this._onLoadObjectProgress.bind(this),
-      function (error: ErrorEvent): void {
-        throw new Error(error.error);
-      },
+      this._onLoadError.bind(this),
     );
     this._log('Material loaded end');
   }
@@ -2977,7 +3035,10 @@ export class Hass3dFloorplan extends LitElement {
     if (!pane) {
       pane = this._scene.getObjectByName(this._object_ids[i].objects[0].object_id);
     }
-    this._translatedoor(pane, this._position[i], item.cover.side, i, state);
+
+
+    const invert = item.cover.invert === 'yes' || item.cover.direction === 'inner';
+    this._translatedoor(pane, this._position[i], item.cover.side, i, state, invert);
     this._renderer.shadowMap.needsUpdate = true;
   }
 
@@ -3226,7 +3287,7 @@ export class Hass3dFloorplan extends LitElement {
           this._rotatedoorpivot(entity, i);
         }
         if (entity.door.doortype == 'slide') {
-          
+
           let pane = this._scene.getObjectByName(entity.door.pane);
           if (!pane) {
             pane = this._scene.getObjectByName(this._object_ids[i].objects[0].object_id);
@@ -3237,12 +3298,18 @@ export class Hass3dFloorplan extends LitElement {
           } else {
             percentage = entity.door.percentage;
           }
+
+
+
+          const slideDirection = entity.door.slide_direction || entity.door.direction;
+          const invert = entity.door.invert === 'yes' || slideDirection === 'inner';
           this._translatedoor(
             pane,
             percentage != null ? percentage : 100,
             entity.door.slide_side || entity.door.side,
             i,
             this._states[i],
+            invert,
           );
         }
       }
@@ -3309,16 +3376,23 @@ export class Hass3dFloorplan extends LitElement {
     
   }
 
-  private _translatedoor(pane: THREE.Object3D, percentage: number, side: string, index: number, doorstate: string) {
-    
-    
+  private _translatedoor(
+    pane: THREE.Object3D,
+    percentage: number,
+    side: string,
+    index: number,
+    doorstate: string,
+    invert: boolean = false,
+  ) {
+
+
 
     let translate: THREE.Vector3 = new THREE.Vector3(0, 0, 0);
 
     let size: THREE.Vector3 = new THREE.Vector3();
     let center: THREE.Vector3 = new THREE.Vector3();
 
-    
+
 
     let bbox = new THREE.Box3().setFromObject(pane);
 
@@ -3355,6 +3429,12 @@ export class Hass3dFloorplan extends LitElement {
         translate.z += 0;
       } else {
         throw new Error('Invalid side: ' + side + '. Valid sides are: up, down, left, right');
+      }
+      if (invert) {
+
+
+
+        translate.negate();
       }
     }
 
