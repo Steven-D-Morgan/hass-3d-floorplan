@@ -57,23 +57,35 @@ const json = {
   ],
 };
 
-let jsonBuf = Buffer.from(JSON.stringify(json), 'utf8');
-if (jsonBuf.length % 4 !== 0) jsonBuf = Buffer.concat([jsonBuf, Buffer.alloc(4 - (jsonBuf.length % 4), 0x20)]);
+function writeModel(file) {
+  let jsonBuf = Buffer.from(JSON.stringify(json), 'utf8');
+  if (jsonBuf.length % 4 !== 0) jsonBuf = Buffer.concat([jsonBuf, Buffer.alloc(4 - (jsonBuf.length % 4), 0x20)]);
 
-const total = 12 + 8 + jsonBuf.length + 8 + bin.length;
-const out = Buffer.alloc(total);
-let o = 0;
-out.writeUInt32LE(0x46546c67, o); o += 4; // glTF
-out.writeUInt32LE(2, o); o += 4;
-out.writeUInt32LE(total, o); o += 4;
-out.writeUInt32LE(jsonBuf.length, o); o += 4;
-out.writeUInt32LE(0x4e4f534a, o); o += 4; // JSON
-jsonBuf.copy(out, o); o += jsonBuf.length;
-out.writeUInt32LE(bin.length, o); o += 4;
-out.writeUInt32LE(0x004e4942, o); o += 4; // BIN
-bin.copy(out, o);
+  const total = 12 + 8 + jsonBuf.length + 8 + bin.length;
+  const out = Buffer.alloc(total);
+  let o = 0;
+  out.writeUInt32LE(0x46546c67, o); o += 4; // glTF
+  out.writeUInt32LE(2, o); o += 4;
+  out.writeUInt32LE(total, o); o += 4;
+  out.writeUInt32LE(jsonBuf.length, o); o += 4;
+  out.writeUInt32LE(0x4e4f534a, o); o += 4; // JSON
+  jsonBuf.copy(out, o); o += jsonBuf.length;
+  out.writeUInt32LE(bin.length, o); o += 4;
+  out.writeUInt32LE(0x004e4942, o); o += 4; // BIN
+  bin.copy(out, o);
 
-const dest = path.join(__dirname, 'models', 'cube.glb');
-fs.mkdirSync(path.dirname(dest), { recursive: true });
-fs.writeFileSync(dest, out);
-console.log('Wrote ' + dest + ' (' + total + ' bytes)');
+  const dest = path.join(__dirname, 'models', file);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, out);
+  console.log('Wrote ' + dest + ' (' + total + ' bytes)');
+}
+writeModel('cube.glb');
+
+// Sparse, deliberately out of order: group names are numeric floor IDs.
+json.nodes.push(
+  { mesh: 0, name: 'lvl011Box_11', translation: [4, 3, 3] },
+  { mesh: 0, name: 'lvl009Box_9', translation: [4, 1, 3] },
+  { mesh: 0, name: 'lvl010Box_10', translation: [4, 2, 3] },
+);
+json.scenes[0].nodes.push(2, 3, 4);
+writeModel('levels.glb');

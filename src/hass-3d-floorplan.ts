@@ -1920,7 +1920,7 @@ export class Hass3dFloorplan extends LitElement {
     this._displaylevels = [];
     this._levels.forEach((level, index) => {
       if (level) {
-        this._displaylevels.push(true);
+        this._displaylevels[index] = true;
         this._raycasting = this._raycasting.concat(this._raycastinglevels[index]);
       }
     });
@@ -2036,6 +2036,22 @@ export class Hass3dFloorplan extends LitElement {
     `);
 
     this._levels.forEach((element, index) => {
+      // MDI's numbered box icons cover single digits only.
+      if (element && index >= 10) {
+        iconArray.push(html`
+          <div class="row" style="background-color:black;">
+            <button
+              type="button"
+              aria-label=${`Level ${index}`}
+              aria-pressed=${this._displaylevels[index] ? 'true' : 'false'}
+              style="min-width:24px; min-height:24px; padding:0 2px; border:0; background:none; color:white; font:inherit; cursor:pointer; opacity:${this._displaylevels[index] ? '1' : '0.6'};"
+              .index=${index}
+              @click=${this._handleLevelClick.bind(this)}
+            >${index}</button>
+          </div>
+        `);
+        return;
+      }
       if (element) {
         iconArray.push(html`
           <div class="row" style="background-color:black;">
@@ -2168,7 +2184,7 @@ export class Hass3dFloorplan extends LitElement {
   private _handleLevelClick(ev): void {
     ev.stopPropagation();
 
-    this._toggleVisibleLevel(ev.target.index);
+    this._toggleVisibleLevel(ev.currentTarget.index);
 
     render(this._getLevelBar(), this._levelbar);
 

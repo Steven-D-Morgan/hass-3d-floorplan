@@ -48,3 +48,24 @@ test('pixel ratio is capped by max_pixel_ratio', async ({ page }) => {
   expect(metrics.canvasWidth).toBe(800);
   expect(metrics.canvasHeight).toBe(520);
 });
+
+test('sparse floors above 9 have numbered controls that toggle the right floor', async ({ page }) => {
+  await page.goto('/dev/harness.html?file=levels.glb');
+
+  const floor10 = page.getByRole('button', { name: 'Level 10' });
+  const floor11 = page.getByRole('button', { name: 'Level 11' });
+  await expect(floor10).toHaveText('10');
+  await expect(floor11).toHaveText('11');
+  await expect(page.locator('button[aria-label^="Level "]')).toHaveText(['10', '11']);
+  await expect(floor10).toHaveAttribute('aria-pressed', 'true');
+  await expect(floor11).toHaveAttribute('aria-pressed', 'true');
+
+  await floor11.press('Enter');
+  await expect(floor11).toHaveAttribute('aria-pressed', 'false');
+  await expect(floor10).toHaveAttribute('aria-pressed', 'true');
+  const visible = await page.evaluate(() => (window as any).__card._levels[11].visible);
+  expect(visible).toBe(false);
+
+  await floor11.click();
+  await expect(floor11).toHaveAttribute('aria-pressed', 'true');
+});
