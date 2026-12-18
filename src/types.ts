@@ -24,6 +24,8 @@ export interface Hass3dFloorplanConfig {
   globalLightPower: string;
   hideLevelsMenu: string;
   initialLevel: number;
+  levelSelectionMode: string;
+  sky_background: string;
   selectionMode: string;
   editModeNotifications: string;
   shadow: string;

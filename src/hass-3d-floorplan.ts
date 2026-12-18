@@ -700,7 +700,7 @@ export class Hass3dFloorplan extends LitElement {
   }
 
   private _firEvent(e: any): void {
-    
+
     const intersects = this._getintersect(e);
     if (intersects.length > 0 && intersects[0].object.name != '') {
       if (this._selectionModeEnabled) {
@@ -711,6 +711,11 @@ export class Hass3dFloorplan extends LitElement {
       this._config.entities.forEach((entity, i) => {
         for (let j = 0; j < this._object_ids[i].objects.length; j++) {
           if (this._object_ids[i].objects[j].object_id == intersects[0].object.name) {
+
+            if (this._config.entities[i].tap_action) {
+              this._dispatchAction(this._config.entities[i].tap_action, entity, intersects);
+              return;
+            }
             if (this._config.entities[i].action) {
               switch (this._config.entities[i].action) {
                 case 'more-info':
@@ -736,18 +741,23 @@ export class Hass3dFloorplan extends LitElement {
     }
   }
 
-  
+
   private _longPressEvent(_e: any): void {
     if (this._clickStart == null) return;
     this._clickStart = null;
 
-    
+
     const intersects = this._currentIntersections;
     this._currentIntersections = null;
     if (intersects.length > 0 && intersects[0].object.name != '') {
       this._config.entities.forEach((entity, i) => {
         for (let j = 0; j < this._object_ids[i].objects.length; j++) {
           if (this._object_ids[i].objects[j].object_id == intersects[0].object.name) {
+
+            if (this._config.entities[i].hold_action) {
+              this._dispatchAction(this._config.entities[i].hold_action, entity, intersects);
+              return;
+            }
             if (this._config.entities[i].long_press_action) {
               switch (this._config.entities[i].long_press_action) {
                 case 'more-info':
@@ -767,6 +777,103 @@ export class Hass3dFloorplan extends LitElement {
           }
         }
       });
+    }
+  }
+
+
+
+
+
+
+
+
+  private _dispatchAction(action: any, entity: Hass3dFloorplanConfig, intersects: THREE.Intersection[]): void {
+    if (!action || !action.action || action.action === 'none') {
+      return;
+    }
+
+    if (action.confirmation) {
+      const text =
+        typeof action.confirmation === 'object' && action.confirmation.text
+          ? action.confirmation.text
+          : `Run action "${action.action}"?`;
+
+      if (!window.confirm(text)) {
+        return;
+      }
+    }
+
+    switch (action.action) {
+      case 'more-info':
+        fireEvent(this, 'hass-more-info', {
+          entityId: action.entity || entity.entity,
+        });
+        return;
+
+      case 'toggle': {
+        const entityId = action.entity || entity.entity;
+        if (!entityId) return;
+        const domain = entityId.split('.')[0];
+        this._hass.callService(domain, 'toggle', { entity_id: entityId });
+        return;
+      }
+
+      case 'call-service':
+      case 'perform-action': {
+
+        const serviceName = action.service || action.perform_action;
+        if (!serviceName || serviceName.indexOf('.') < 0) {
+          console.warn('hass-3d-floorplan: call-service action is missing "service"', action);
+          return;
+        }
+        const [domain, service] = serviceName.split('.');
+        const data = { ...(action.service_data || action.data || {}) };
+        const target = action.target || {};
+        this._hass.callService(domain, service, data, target);
+        return;
+      }
+
+      case 'navigate': {
+        const navPath = action.navigation_path;
+        if (!navPath) return;
+        window.history.pushState(null, '', navPath);
+        fireEvent(window, 'location-changed', { replace: false });
+        return;
+      }
+
+      case 'url': {
+        if (!action.url_path) return;
+        window.open(action.url_path);
+        return;
+      }
+
+      case 'assist': {
+        fireEvent(this, 'show-dialog', {
+          dialogTag: 'ha-voice-command-dialog',
+          dialogImport: () => customElements.whenDefined('ha-voice-command-dialog'),
+          dialogParams: { pipeline_id: action.pipeline_id, start_listening: action.start_listening },
+        });
+        return;
+      }
+
+      case 'fire-dom-event': {
+        fireEvent(this, 'll-custom', action);
+        return;
+      }
+
+      case 'overlay':
+        if (this._overlay) {
+          this._setoverlaycontent(entity.entity);
+        }
+        return;
+
+      case 'default':
+        this._defaultaction(intersects);
+        return;
+
+      default:
+        console.warn('hass-3d-floorplan: unknown tap_action action "' + action.action + '"');
+        this._defaultaction(intersects);
     }
   }
 
@@ -814,7 +921,12 @@ export class Hass3dFloorplan extends LitElement {
       }
 
       this._config.entities.forEach((entity, i) => {
-        if (entity.type3d == 'light' || entity.type3d == 'gesture' || entity.type3d == 'camera') {
+        if (
+          entity.type3d == 'light' ||
+          entity.type3d == 'gesture' ||
+          entity.type3d == 'camera' ||
+          entity.type3d == 'color'
+        ) {
           for (let j = 0; j < this._object_ids[i].objects.length; j++) {
             if (this._object_ids[i].objects[j].object_id == intersects[0].object.name) {
               if (entity.type3d == 'light') {
@@ -827,7 +939,13 @@ export class Hass3dFloorplan extends LitElement {
                 });
               } else if (entity.type3d == 'camera') {
                 fireEvent(this, 'hass-more-info', { entityId: entity.entity });
-                
+
+              } else if (entity.type3d == 'color') {
+
+
+                this._hass.callService(entity.entity.split('.')[0], 'toggle', {
+                  entity_id: entity.entity,
+                });
               }
               break;
             }
@@ -866,6 +984,25 @@ export class Hass3dFloorplan extends LitElement {
 
   private _performAction(e: any): void {
     const intersects = this._getintersect(e);
+
+
+    if (e && e.type === 'dblclick' && intersects.length > 0 && intersects[0].object.name != '') {
+      const name = intersects[0].object.name;
+      for (let i = 0; i < this._config.entities.length; i++) {
+        const entity = this._config.entities[i];
+        const objs = this._object_ids[i].objects;
+        for (let j = 0; j < objs.length; j++) {
+          if (objs[j].object_id == name) {
+            if (entity.double_tap_action) {
+              this._dispatchAction(entity.double_tap_action, entity, intersects);
+              return;
+            }
+
+            break;
+          }
+        }
+      }
+    }
     this._defaultaction(intersects);
   }
 
@@ -1281,9 +1418,16 @@ export class Hass3dFloorplan extends LitElement {
     
     this._log('Init Sky');
 
+
+
+
+    const showBackground = this._config.sky_background !== 'no';
+
     this._sky = new Sky();
     this._sky.scale.setScalar(100000);
-    this._scene.add(this._sky);
+    if (showBackground) {
+      this._scene.add(this._sky);
+    }
 
     const uniforms = this._sky.material.uniforms;
     uniforms['turbidity'].value = effectController.turbidity;
@@ -1291,7 +1435,7 @@ export class Hass3dFloorplan extends LitElement {
     uniforms['mieCoefficient'].value = effectController.mieCoefficient;
     uniforms['mieDirectionalG'].value = effectController.mieDirectionalG;
 
-    
+
 
     this._log('Init Ground');
 
@@ -1303,8 +1447,11 @@ export class Hass3dFloorplan extends LitElement {
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = false;
     ground.castShadow = false;
-    
-    this._scene.add(ground);
+
+
+    if (showBackground) {
+      this._scene.add(ground);
+    }
 
     
 
@@ -1969,9 +2116,13 @@ export class Hass3dFloorplan extends LitElement {
   }
 
   private _setVisibleLevel(level: number) {
+    const cumulative = this._config.levelSelectionMode === 'cumulative';
     this._levels.forEach((element, i) => {
       if (level == -1) {
         this._displaylevels[i] = true;
+      } else if (cumulative) {
+
+        this._displaylevels[i] = i <= level;
       } else {
         this._displaylevels[i] = i == level;
       }
@@ -1982,9 +2133,14 @@ export class Hass3dFloorplan extends LitElement {
   }
 
   private _toggleVisibleLevel(level: number): void {
+    const cumulative = this._config.levelSelectionMode === 'cumulative';
     this._levels.forEach((element, i) => {
       if (level == -1) {
         this._displaylevels[i] = true;
+      } else if (cumulative) {
+
+
+        this._displaylevels[i] = i <= level;
       } else if (level == i) {
         this._displaylevels[i] = !this._displaylevels[i];
       }

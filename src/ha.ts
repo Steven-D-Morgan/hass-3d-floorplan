@@ -2,7 +2,12 @@ import { HassEntity } from 'home-assistant-js-websocket';
 
 export interface HomeAssistant {
   states: { [entity_id: string]: HassEntity };
-  callService(domain: string, service: string, serviceData?: Record<string, unknown>): Promise<void>;
+  callService(
+    domain: string,
+    service: string,
+    serviceData?: Record<string, unknown>,
+    target?: Record<string, unknown>,
+  ): Promise<void>;
 
   [key: string]: any;
 }
