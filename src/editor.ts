@@ -198,6 +198,14 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
       visible: false,
     };
 
+    const positionOptions = {
+      icon: 'axis-arrow',
+      name: 'Position',
+      secondary: 'Move the object by x/y/z sensors.',
+      show: false,
+      visible: false,
+    };
+
     const objectGroupOptions = {
       icon: 'cube-unfolded',
       name: 'Objects',
@@ -234,6 +242,7 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
         cover: { ...coverOptions },
         rotate: { ...rotateOptions },
         gesture: { ...gestureOptions },
+        position: { ...positionOptions },
       },
     };
 
@@ -676,6 +685,7 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
                 ${this._createColorConditionElement(index)} ${this._createHideElement(index)}
                 ${this._createShowElement(index)} ${this._createTextElement(index)} ${this._createGestureElement(index)}
                 ${this._createDoorElement(index)} ${this._createCoverElement(index)} ${this._createRotateElement(index)}
+                ${this._createPositionElement(index)}
               </div>
             `
           : ''}
@@ -1470,6 +1480,7 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
                   <mwc-list-item value="rotate">rotate</mwc-list-item>
                   <mwc-list-item value="gesture">gesture</mwc-list-item>
                   <mwc-list-item value="camera">camera</mwc-list-item>
+                  <mwc-list-item value="position">position</mwc-list-item>
                 </h3d-select>
                 ${!this._objects
                   ? html`
@@ -2510,26 +2521,195 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
                     <div class="card-options" style="display: flex; flex-direction: column; align-items: left;">
                       ${index !== null
                         ? html`
-                            <h3d-textfield
-                              label="Pane object"
-                              .value=${config.cover.pane ? config.cover.pane : ''}
-                              .configObject=${config.cover}
-                              .configAttribute=${'pane'}
-                              @input=${this._valueChanged}
-                            ></h3d-textfield>
                             <h3d-select
-                              label="Side"
+                              label="Door Type"
                               @selected=${this._valueChanged}
-                              .value=${config.cover.side ? config.cover.side : null}
+                              .value=${config.cover.doortype ? config.cover.doortype : null}
                               .configObject=${config.cover}
-                              .configAttribute=${'side'}
+                              .configAttribute=${'doortype'}
                               .ignoreNull=${false}
                               @closed=${(ev) => ev.stopPropagation()}
                             >
                               <mwc-list-item></mwc-list-item>
-                              <mwc-list-item value="up">up</mwc-list-item>
-                              <mwc-list-item value="down">down</mwc-list-item>
+                              <mwc-list-item value="curtain">curtain</mwc-list-item>
                             </h3d-select>
+                            ${config.cover.doortype === 'curtain'
+                              ? html`
+                                  <h3d-textfield
+                                    label="Left pane object"
+                                    .value=${config.cover.pane_left ? config.cover.pane_left : ''}
+                                    .configObject=${config.cover}
+                                    .configAttribute=${'pane_left'}
+                                    @input=${this._valueChanged}
+                                  ></h3d-textfield>
+                                  <h3d-textfield
+                                    label="Right pane object"
+                                    .value=${config.cover.pane_right ? config.cover.pane_right : ''}
+                                    .configObject=${config.cover}
+                                    .configAttribute=${'pane_right'}
+                                    @input=${this._valueChanged}
+                                  ></h3d-textfield>
+                                  <h3d-select
+                                    label="Slide axis (auto if unset)"
+                                    @selected=${this._valueChanged}
+                                    .value=${config.cover.axis ? config.cover.axis : null}
+                                    .configObject=${config.cover}
+                                    .configAttribute=${'axis'}
+                                    .ignoreNull=${false}
+                                    @closed=${(ev) => ev.stopPropagation()}
+                                  >
+                                    <mwc-list-item></mwc-list-item>
+                                    <mwc-list-item value="x">x</mwc-list-item>
+                                    <mwc-list-item value="z">z</mwc-list-item>
+                                  </h3d-select>
+                                  <h3d-select
+                                    label="Invert direction"
+                                    @selected=${this._valueChanged}
+                                    .value=${config.cover.invert ? config.cover.invert : null}
+                                    .configObject=${config.cover}
+                                    .configAttribute=${'invert'}
+                                    .ignoreNull=${false}
+                                    @closed=${(ev) => ev.stopPropagation()}
+                                  >
+                                    <mwc-list-item></mwc-list-item>
+                                    <mwc-list-item value="no">no</mwc-list-item>
+                                    <mwc-list-item value="yes">yes</mwc-list-item>
+                                  </h3d-select>
+                                `
+                              : html`
+                                  <h3d-textfield
+                                    label="Pane object"
+                                    .value=${config.cover.pane ? config.cover.pane : ''}
+                                    .configObject=${config.cover}
+                                    .configAttribute=${'pane'}
+                                    @input=${this._valueChanged}
+                                  ></h3d-textfield>
+                                  <h3d-select
+                                    label="Side"
+                                    @selected=${this._valueChanged}
+                                    .value=${config.cover.side ? config.cover.side : null}
+                                    .configObject=${config.cover}
+                                    .configAttribute=${'side'}
+                                    .ignoreNull=${false}
+                                    @closed=${(ev) => ev.stopPropagation()}
+                                  >
+                                    <mwc-list-item></mwc-list-item>
+                                    <mwc-list-item value="up">up</mwc-list-item>
+                                    <mwc-list-item value="down">down</mwc-list-item>
+                                  </h3d-select>
+                                `}
+                          `
+                        : ''}
+                    </div>
+                  `
+                : ''}
+            </div>
+          `
+        : ''}
+    `;
+  }
+
+  private _createPositionElement(index): TemplateResult {
+    const options = this._options.entities.options.entities[index].options.position;
+    const config = this._configArray[index];
+    const visible: boolean = config.type3d ? config.type3d === 'position' : false;
+    if (visible) {
+      config.position = { ...config.position };
+      if (!config.position.offset) config.position.offset = {};
+      else config.position.offset = { ...config.position.offset };
+    }
+    return html`
+      ${visible
+        ? html`
+            <div class="category" id="position">
+              <div
+                class="sub-category"
+                @click=${this._toggleThing}
+                .options=${options}
+                .optionsTarget=${this._options.entities.options.entities[index].options}
+              >
+                <div class="row">
+                  <ha-icon .icon=${`mdi:${options.icon}`}></ha-icon>
+                  <div class="title">${options.name}</div>
+                  <ha-icon
+                    .icon=${options.show ? `mdi:chevron-up` : `mdi:chevron-down`}
+                    style="margin-left: auto;"
+                  ></ha-icon>
+                </div>
+                <div class="secondary">${options.secondary}</div>
+              </div>
+              ${options.show
+                ? html`
+                    <div class="card-options" style="display: flex; flex-direction: column; align-items: left;">
+                      ${index !== null
+                        ? html`
+                            <h3d-textfield
+                              label="Y entity (optional)"
+                              .value=${config.position.y_entity ? config.position.y_entity : ''}
+                              .configObject=${config.position}
+                              .configAttribute=${'y_entity'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Z entity (optional)"
+                              .value=${config.position.z_entity ? config.position.z_entity : ''}
+                              .configObject=${config.position}
+                              .configAttribute=${'z_entity'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="X attribute (on main entity, optional)"
+                              .value=${config.position.x_attribute ? config.position.x_attribute : ''}
+                              .configObject=${config.position}
+                              .configAttribute=${'x_attribute'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Y attribute (on main entity, optional)"
+                              .value=${config.position.y_attribute ? config.position.y_attribute : ''}
+                              .configObject=${config.position}
+                              .configAttribute=${'y_attribute'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Z attribute (on main entity, optional)"
+                              .value=${config.position.z_attribute ? config.position.z_attribute : ''}
+                              .configObject=${config.position}
+                              .configAttribute=${'z_attribute'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Scale (source units → model units)"
+                              type="number"
+                              .value=${config.position.scale !== undefined ? config.position.scale : ''}
+                              .configObject=${config.position}
+                              .configAttribute=${'scale'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Offset X"
+                              type="number"
+                              .value=${config.position.offset.x !== undefined ? config.position.offset.x : ''}
+                              .configObject=${config.position.offset}
+                              .configAttribute=${'x'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Offset Y"
+                              type="number"
+                              .value=${config.position.offset.y !== undefined ? config.position.offset.y : ''}
+                              .configObject=${config.position.offset}
+                              .configAttribute=${'y'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Offset Z"
+                              type="number"
+                              .value=${config.position.offset.z !== undefined ? config.position.offset.z : ''}
+                              .configObject=${config.position.offset}
+                              .configAttribute=${'z'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
                           `
                         : ''}
                     </div>
@@ -2869,6 +3049,10 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
               let { cover, ...coverObject } = ev.target.configObject;
               newobject = coverObject;
               break;
+            case 'position':
+              let { position, ...positionObject } = ev.target.configObject;
+              newobject = positionObject;
+              break;
           }
           console.log(newobject);
           newentityArray.push(newobject);
@@ -2921,6 +3105,10 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
     }
     if (ev.target.optionTgt.light) {
       ev.target.optionTgt.light.visible = false;
+    }
+
+    if (ev.target.optionTgt.position) {
+      ev.target.optionTgt.position.visible = false;
     }
 
     console.log('Type3D changed end');

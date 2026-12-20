@@ -350,6 +350,8 @@ entities:
 
 ### Cover
 
+Classic cover (single pane, rolls up/down and clips the bound objects):
+
 ```yaml
 entities:
   - entity: cover.<entity>
@@ -358,6 +360,71 @@ entities:
     cover:
       pane: <moving parts object_id>
       side: <'up' or 'down'>
+      direction: <'inner' or 'outer', optional>
+      invert: <'yes' or 'no', optional>
+```
+
+Curtain cover (two panes sliding opposite, no clipping):
+
+```yaml
+entities:
+  - entity: cover.<entity>
+    type3d: cover
+    object_id: <cover object or group>
+    cover:
+      doortype: curtain
+      pane_left: <left pane object_id>
+      pane_right: <right pane object_id>
+      axis: <'x' or 'z', optional — auto-detected from the left pane's dominant horizontal size if unset>
+      invert: <'yes' or 'no', optional — swaps which pane goes which way>
+```
+
+The two panes slide apart by their own widths scaled to the bound entity's `current_position` (0 → closed, 100 → fully open). When the entity goes to `closed` or `off`, both panes tween back to their stored origins.
+
+### Position
+
+Move an object (or `<object_group>`) in real time from HA state — e.g. a vacuum, a person, or any device whose x/y/z you can read from entities or attributes.
+
+```yaml
+entities:
+  - entity: sensor.<x_value>
+    type3d: position
+    object_id: <object or group>
+    position:
+      y_entity: sensor.<y_value>          # optional, falls back to 0
+      z_entity: sensor.<z_value>          # optional, falls back to 0
+      x_attribute: <attribute on main entity, if not using x_entity's state>
+      y_attribute: <attribute on main entity, instead of y_entity>
+      z_attribute: <attribute on main entity, instead of z_entity>
+      scale: <source units → model units, default 1>
+      offset:                              # added to the final model-space position
+        x: <number>
+        y: <number>
+        z: <number>
+      axis_map:                            # remap source axes → model axes, default xyz
+        x: x
+        y: z                               # common for top-down trackers whose "y" is the model's "z"
+        z: y
+```
+
+`x_entity` is the main `entity:`; `y_entity` / `z_entity` are optional separate entities. Alternatively, set `x_attribute` / `y_attribute` / `z_attribute` to pull the three values from attributes on the main entity (e.g. a `device_tracker` exposing lat/lon as attributes).
+
+The original object position is captured at init, so every update renders as `origin + transform(state)` and never drifts. The transform is: pick axes per `axis_map`, multiply by `scale`, add `offset`.
+
+Example — track a roborock vacuum:
+
+```yaml
+entities:
+  - entity: sensor.vacuum_x
+    type3d: position
+    object_id: VacuumModel
+    position:
+      y_entity: sensor.vacuum_y
+      scale: 0.01
+      axis_map:
+        x: x
+        y: z
+        z: y
 ```
 
 ### Rotate

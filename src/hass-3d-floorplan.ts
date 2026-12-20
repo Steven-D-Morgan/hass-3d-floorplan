@@ -107,6 +107,15 @@ export class Hass3dFloorplan extends LitElement {
   private _rotation_ramp: number[];
   private _rotation_index: number[];
   private _animated_transitions: any[];
+  private _curtainpanes: Array<null | {
+    left: THREE.Object3D;
+    right: THREE.Object3D;
+    leftOrig: THREE.Vector3;
+    rightOrig: THREE.Vector3;
+    axis: 'x' | 'z';
+  }>;
+  private _positionoriginals: Array<null | THREE.Vector3[]>;
+  private _positionvalues: Array<null | { x: number; y: number; z: number }>;
   private _clock?: THREE.Clock;
   private _slidingdoor: THREE.Group[];
   private _overlay_entity: string;
@@ -1336,6 +1345,11 @@ export class Hass3dFloorplan extends LitElement {
               } else if (entity.type3d == 'rotate') {
                 this._states[i] = state;
                 this._rotatecalc(entity, i);
+              } else if (entity.type3d == 'position') {
+                this._states[i] = state;
+                if (this._updateposition(entity, i)) {
+                  torerender = true;
+                }
               } else if (this._states[i] !== state) {
                 this._states[i] = state;
                 if (entity.type3d == 'color') {
@@ -2562,6 +2576,9 @@ export class Hass3dFloorplan extends LitElement {
         this._slidingdoor = [];
         this._objposition = [];
         this._slidingdoorposition = [];
+        this._curtainpanes = [];
+        this._positionoriginals = [];
+        this._positionvalues = [];
         this._to_animate = false;
         this._zoom = [];
         this._shadowLightCount = 0;
@@ -2574,6 +2591,9 @@ export class Hass3dFloorplan extends LitElement {
             this._degrees.push(0);
             this._slidingdoor.push(null);
             this._slidingdoorposition.push([]);
+            this._curtainpanes.push(null);
+            this._positionoriginals.push(null);
+            this._positionvalues.push(null);
             if (this._hass.states[entity.entity]) {
               if (entity.type3d == 'rotate') {
                 this._round_per_seconds.push(entity.rotate.round_per_second);
@@ -2732,7 +2752,54 @@ export class Hass3dFloorplan extends LitElement {
                   
                 }
               }
-              if (entity.type3d == 'cover') {
+              if (entity.type3d == 'position') {
+                const origs: THREE.Vector3[] = [];
+                this._object_ids[i].objects.forEach((element) => {
+                  const obj: any = this._scene.getObjectByName(element.object_id);
+                  if (obj) {
+                    origs.push(obj.position.clone());
+                  } else {
+                    origs.push(new THREE.Vector3(0, 0, 0));
+                  }
+                });
+                this._positionoriginals[i] = origs;
+                this._positionvalues[i] = { x: NaN, y: NaN, z: NaN };
+                this._updateposition(entity, i);
+              }
+              if (entity.type3d == 'cover' && entity.cover && entity.cover.doortype === 'curtain') {
+                const leftName = entity.cover.pane_left;
+                const rightName = entity.cover.pane_right;
+                const left = leftName ? this._scene.getObjectByName(leftName) : null;
+                const right = rightName ? this._scene.getObjectByName(rightName) : null;
+                if (!left || !right) {
+                  console.warn(
+                    'hass-3d-floorplan: curtain cover <' +
+                      entity.entity +
+                      "> requires cover.pane_left and cover.pane_right; got '" +
+                      leftName +
+                      "' and '" +
+                      rightName +
+                      "'",
+                  );
+                } else {
+                  const leftBox = new THREE.Box3().setFromObject(left);
+                  const sizeL = new THREE.Vector3().subVectors(leftBox.max, leftBox.min);
+                  let axis: 'x' | 'z';
+                  if (entity.cover.axis === 'x' || entity.cover.axis === 'z') {
+                    axis = entity.cover.axis;
+                  } else {
+                    axis = sizeL.x >= sizeL.z ? 'x' : 'z';
+                  }
+                  this._curtainpanes[i] = {
+                    left,
+                    right,
+                    leftOrig: left.position.clone(),
+                    rightOrig: right.position.clone(),
+                    axis,
+                  };
+                  this._updatecover(entity, this._states[i], i);
+                }
+              } else if (entity.type3d == 'cover') {
                 const pane: THREE.Mesh = this._scene.getObjectByName(entity.cover.pane) as THREE.Mesh;
 
                 if (pane) {
@@ -3177,8 +3244,6 @@ export class Hass3dFloorplan extends LitElement {
   }
 
   private _updatecover(item: Hass3dFloorplanConfig, state: string, i: number): void {
-    let pane = this._scene.getObjectByName(item.cover.pane);
-
     if (this._position[i] == null) {
       if (state == 'open') {
         this._position[i] = 100;
@@ -3188,6 +3253,14 @@ export class Hass3dFloorplan extends LitElement {
       }
     }
 
+    if (this._curtainpanes && this._curtainpanes[i]) {
+      const invert = item.cover.invert === 'yes' || item.cover.direction === 'inner';
+      this._translatecurtain(i, this._position[i], state, invert);
+      this._renderer.shadowMap.needsUpdate = true;
+      return;
+    }
+
+    let pane = this._scene.getObjectByName(item.cover.pane);
     if (!pane) {
       pane = this._scene.getObjectByName(this._object_ids[i].objects[0].object_id);
     }
@@ -3196,6 +3269,129 @@ export class Hass3dFloorplan extends LitElement {
     const invert = item.cover.invert === 'yes' || item.cover.direction === 'inner';
     this._translatedoor(pane, this._position[i], item.cover.side, i, state, invert);
     this._renderer.shadowMap.needsUpdate = true;
+  }
+
+  private _translatecurtain(index: number, percentage: number, state: string, invert: boolean): void {
+    const curtain = this._curtainpanes[index];
+    if (!curtain) return;
+
+    let pct = Number(percentage);
+    if (!isFinite(pct)) pct = 0;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+
+    if (state === 'closed' || state === 'off') pct = 0;
+
+    const open = pct / 100;
+
+    const leftBox = new THREE.Box3().setFromObject(curtain.left);
+    const rightBox = new THREE.Box3().setFromObject(curtain.right);
+    const leftSize = new THREE.Vector3().subVectors(leftBox.max, leftBox.min);
+    const rightSize = new THREE.Vector3().subVectors(rightBox.max, rightBox.min);
+
+    const axis = curtain.axis;
+    const leftTravel = (axis === 'x' ? leftSize.x : leftSize.z) * open;
+    const rightTravel = (axis === 'x' ? rightSize.x : rightSize.z) * open;
+    const sign = invert ? -1 : 1;
+
+    const leftTarget = curtain.leftOrig.clone();
+    const rightTarget = curtain.rightOrig.clone();
+    if (axis === 'x') {
+      leftTarget.x -= sign * leftTravel;
+      rightTarget.x += sign * rightTravel;
+    } else {
+      leftTarget.z -= sign * leftTravel;
+      rightTarget.z += sign * rightTravel;
+    }
+
+    if (!leftTarget.equals(curtain.left.position)) {
+      new TWEEN.Tween(curtain.left.position)
+        .to(leftTarget, 1200)
+        .easing(TWEEN.Easing.Cubic.InOut)
+        .onComplete(() => this._startOrStopAnimationLoop())
+        .start();
+    }
+    if (!rightTarget.equals(curtain.right.position)) {
+      new TWEEN.Tween(curtain.right.position)
+        .to(rightTarget, 1200)
+        .easing(TWEEN.Easing.Cubic.InOut)
+        .onComplete(() => this._startOrStopAnimationLoop())
+        .start();
+    }
+    this._startOrStopAnimationLoop();
+  }
+
+  private _readPositionAxis(
+    primaryEntity: string,
+    axisEntity: string | undefined,
+    axisAttribute: string | undefined,
+    fallback: number,
+  ): number {
+    if (axisEntity) {
+      const st = this._hass.states[axisEntity];
+      if (!st) return fallback;
+      const n = Number(st.state);
+      return isFinite(n) ? n : fallback;
+    }
+    if (axisAttribute) {
+      const st = this._hass.states[primaryEntity];
+      if (!st) return fallback;
+      const v = st.attributes ? st.attributes[axisAttribute] : undefined;
+      const n = Number(v);
+      return isFinite(n) ? n : fallback;
+    }
+    return fallback;
+  }
+
+  private _updateposition(entity: Hass3dFloorplanConfig, i: number): boolean {
+    const p = entity.position;
+    const origs = this._positionoriginals ? this._positionoriginals[i] : null;
+    if (!p || !origs) return false;
+
+    const rawX = this._readPositionAxis(entity.entity, p.x_entity, p.x_attribute, NaN);
+    const primaryState = this._hass.states[entity.entity];
+    const primaryNumeric = primaryState ? Number(primaryState.state) : NaN;
+    const xSrc = isFinite(rawX) ? rawX : primaryNumeric;
+    const ySrc = this._readPositionAxis(entity.entity, p.y_entity, p.y_attribute, 0);
+    const zSrc = this._readPositionAxis(entity.entity, p.z_entity, p.z_attribute, 0);
+
+    const srcVec: { [k: string]: number } = {
+      x: isFinite(xSrc) ? xSrc : 0,
+      y: ySrc,
+      z: zSrc,
+    };
+
+    const map = p.axis_map || { x: 'x', y: 'y', z: 'z' };
+    const mapped = {
+      x: srcVec[map.x] !== undefined ? srcVec[map.x] : 0,
+      y: srcVec[map.y] !== undefined ? srcVec[map.y] : 0,
+      z: srcVec[map.z] !== undefined ? srcVec[map.z] : 0,
+    };
+
+    const scale = p.scale !== undefined ? Number(p.scale) : 1;
+    const offsetX = p.offset && p.offset.x !== undefined ? Number(p.offset.x) : 0;
+    const offsetY = p.offset && p.offset.y !== undefined ? Number(p.offset.y) : 0;
+    const offsetZ = p.offset && p.offset.z !== undefined ? Number(p.offset.z) : 0;
+
+    const finalX = mapped.x * scale + offsetX;
+    const finalY = mapped.y * scale + offsetY;
+    const finalZ = mapped.z * scale + offsetZ;
+
+    const last = this._positionvalues ? this._positionvalues[i] : null;
+    if (last && last.x === finalX && last.y === finalY && last.z === finalZ) {
+      return false;
+    }
+    if (this._positionvalues) {
+      this._positionvalues[i] = { x: finalX, y: finalY, z: finalZ };
+    }
+
+    this._object_ids[i].objects.forEach((element, k) => {
+      const obj: any = this._scene.getObjectByName(element.object_id);
+      if (!obj) return;
+      const orig = origs[k] || new THREE.Vector3(0, 0, 0);
+      obj.position.set(orig.x + finalX, orig.y + finalY, orig.z + finalZ);
+    });
+    return true;
   }
 
   private _createTextCanvas(entity: Hass3dFloorplanConfig, text: string, uom: string): HTMLCanvasElement {

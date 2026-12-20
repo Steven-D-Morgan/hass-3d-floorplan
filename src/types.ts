@@ -78,6 +78,7 @@ export interface Hass3dFloorplanConfig {
   text: any;
   gesture: any;
   rotate: any;
+  position: any;
   round_per_second: number;
   axis: string;
   span: string;
