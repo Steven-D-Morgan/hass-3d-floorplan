@@ -2,17 +2,9 @@
 
 A living backlog for **hass-3d-floorplan**. Items are tagged `impact · effort` (`high/med/low` · `small/med/large`) and grouped by priority. Checkboxes track status; move items to **Shipped** as they land.
 
-Two constraints shape everything below:
-- **Single-file HACS bundle.** HACS ships exactly one asset (`dist/hass-3d-floorplan.js`), so Rollup output must stay one file. This constrains *distribution*, not the *source* — module splits and refactors are free at build time. Real code-splitting (lazy editor chunk) requires migrating `hacs.json` to `zip_release`, which changes every install's update path — a deliberate release, not a side effect.
-- **Backward compatibility.** Existing dashboards must keep working; new behaviour should be opt-in with sensible defaults.
-
-Most items came from a multi-perspective code audit (Aug 2026); the rest are additional suggestions marked _(added)_.
-
 ---
 
 ## 🎯 Next Up
-
-Do these first: all are small, and together they would have *caught* several bugs already fixed by hand.
 
 - [x] **Lockfile + `npm ci` + lint/typecheck gates in CI** `high · small` — _done (v2.4.2-rc2)._ Committed `package-lock.json`, removed the stale `yarn.lock`, switched all three workflows to `npm ci`, and added `npm run lint` + `npm run typecheck` gates to `build.yml` (so the `no-cond-assign` rule now gates PRs). See **Dependency Hygiene** for the paired dependency work.
 - [ ] **Smoke test drives live state** `high · small` — the Playwright test never re-assigns `card.hass`, so state-reactive bindings (the card's whole point) are untested. Add a spec that flips rgb/brightness and a binary_sensor and samples a canvas pixel.
@@ -39,7 +31,7 @@ Do these first: all are small, and together they would have *caught* several bug
 
 ---
 
-## 🩹 Correctness & Robustness (remaining)
+## 🩹 Correctness & Robustness
 
 - [x] **Route OBJ/MTL load failures through `_showError`** `med · small` — _done (v2.6.0)._ All three OBJ/MTL `loader.load()` error callbacks were throwing from inside async callbacks (surfacing as "Uncaught Error: undefined") and now route through a hardened `_onLoadError` that accepts any shape of loader-error input, logs the file name and the real exception, and renders HA's error card.
 - [ ] **Share the model cache with the OBJ path** `med · small` — split from the bullet above. The OBJ path still uses plain `loader.load` with none of the GLB path's stale-while-revalidate on-device caching.
@@ -50,8 +42,6 @@ Do these first: all are small, and together they would have *caught* several bug
 
 ## 🏗️ Architecture & Tech Debt
 
-_The single-file constraint is on the bundle, not the source — these are "free" at distribution time; the cost is diff size/review risk. Land incrementally._
-
 - [ ] **Split the two monoliths into ES modules** `high · large` — clean seams in the 3.5k-line card: model loading/caching, scene/light/sky setup, per-type builders/updaters, HA shadow-DOM helpers. Extract pure helpers first.
 - [ ] **Collapse the ~23 parallel per-entity arrays into one `EntityRuntime[]`** `high · large` — hand-synced lock-step arrays are the root cause of the misalignment/`_position` bugs; one record per entity makes misalignment structurally impossible.
 - [ ] **Discriminated config types** `high · med` — replace the ~100-field grab-bag `any` interface with a `CardConfig` + `EntityConfig[]` carrying discriminated `LightConfig`/`DoorConfig`/etc. This is what turns the `type3d` drift into a compile error.
@@ -60,7 +50,7 @@ _The single-file constraint is on the bundle, not the source — these are "free
 
 ---
 
-## 🔐 Security & Supply Chain (non-injection)
+## 🔐 Security & Supply Chain
 
 - [ ] **Bundle the Draco decoder locally** `med · med` — `draco_decoder_path` defaults to gstatic; `DRACOLoader` fetches *and executes* JS+WASM from that origin with no SRI (remote-code dependency + privacy beacon of the user's IP to Google on every compressed-model load + offline breakage). Bundle it and default to a path relative to the card's own URL; keep the override.
 - [ ] **Document the `unsafe-eval` requirement + surface template failures** `low · small` — even after the injection fix, `new Function` needs `script-src 'unsafe-eval'`; a hardened proxy makes templates throw silently. Document it and add a debug-gated failure indicator.
@@ -69,7 +59,7 @@ _The single-file constraint is on the bundle, not the source — these are "free
 
 ---
 
-## 🧪 Testing (beyond the quick-win runner)
+## 🧪 Testing
 
 - [ ] **Test the model-cache revalidation / 304 path** `med · med` — `dev/serve.js` already implements `If-Modified-Since`/304 and the harness plumbs `?cache=`, but no spec exercises cache-hit, 304-keeps-bytes, changed-file-updates, or `cache=no`.
 - [ ] **Test WebGL context-loss recovery** `med · small` — force it deterministically via `WEBGL_lose_context`, then sample a center pixel. _(Already proven manually in-session; make it a committed spec.)_
@@ -80,7 +70,7 @@ _The single-file constraint is on the bundle, not the source — these are "free
 
 ---
 
-## ✨ Additional Suggestions _(added — beyond the audit)_
+## ✨ Additional Suggestions
 
 - [ ] **Performance/debug HUD** `med · small` — with `debug: yes`, overlay `renderer.info` (draw calls, triangles, textures, geometries) + FPS so users can diagnose slow models themselves. Extends the existing debug option.
 - [ ] **Respect `prefers-reduced-motion`** `low · small` — pause `rotate` animations for users who set the OS reduced-motion preference (accessibility + battery).
@@ -105,7 +95,7 @@ The CI log is noisy with deprecations and `npm audit` reports vulnerabilities. K
 - [ ] **`@material/mwc-*` → `@material/web`** `high · large` — the one hard cluster left. These ~12 are **runtime** deps rendered in the editor and the button element, and `@material/web` has different element names/APIs/theming — a real editor rewrite. **Bundle into v3.0.0** alongside the three.js upgrade and the data-driven-editor refactor; don't do it in isolation.
 - [ ] **Remaining audit findings** `low · small` — `npm audit` has climbed back to 17 as of the v2.7.0 CI run (1 low, 11 moderate, 3 high, 2 critical), from the 5 we were at in v2.4.2. Still all build-time (babel/terser tree, run over our own source — not shipped to users), but the growth is worth a pass: run `npm audit fix` on the committed lockfile for the non-breaking clears first, and leave `--force` for the mwc swap below since those are bundled into v3.0.0 anyway. With the plugin-commonjs bump done, the only non-mwc deprecation left in CI is `punycode` DEP0040 — emitted by the GitHub Actions runner tooling (`setup-node` / `upload-release-action` on Node 20), not this repo; cosmetic, clears upstream.
 
-## 🛰️ Big Bets (major versions)
+## 🛰️ Big Bets & Major Releases
 
 - [ ] **three.js r130 → current** `med · large` — unlocks **KTX2 GPU-compressed textures** (the biggest *remaining* mobile load/VRAM lever now that geometry compression shipped) and worker-thread decoders. Real regression risk: r152's color-management default flip visibly shifts every existing user's colors unless `outputColorSpace`/tone-mapping is reconciled; `examples/jsm` import paths and some APIs change. Scope as **v3.0.0** with visual-regression baselines and a re-verified single-file bundle.
 - [ ] **`zip_release` migration + real lazy editor** `med · med` — the editor is ~28% of the bundle and evaluated for every viewer because a static `import './editor'` defeats the lazy `getConfigElement()` import. Migrating `hacs.json` to `zip_release` enables a genuine lazy chunk. Changes the distributed asset — update README + release workflow in lockstep.
