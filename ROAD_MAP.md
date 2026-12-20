@@ -10,22 +10,6 @@ Most items came from a multi-perspective code audit (Aug 2026); the rest are add
 
 ---
 
-## ✅ Recently Shipped (for context)
-
-- **v2.3.0** — Draco/meshopt compressed GLB, on-device model caching + revalidation, mobile pixel-ratio cap, high-performance WebGL hint.
-- **v2.3.1** — light color/brightness comparison bug, event-driven visibility (IntersectionObserver + visibilitychange), WebGL context-loss recovery.
-- **v2.4.0** — per-entity error isolation, null-safe panel/sidebar detection, `eval`→scoped `new Function`, `debug`-gated logging, editor fields (`max_pixel_ratio`/`model_cache`/`draco_decoder_path`/`debug`), localized loading/error strings, ESLint `no-cond-assign`, committed browser harness + Playwright smoke test + CI.
-- **v2.4.1** — `entity_template` injection fix (bind `$entity` as data), CanvasTexture reuse (GPU leak), scene/renderer teardown on rerender, entity-array alignment for missing entities, `sun.sun` guard, shadow-caster cap, `setConfig` validation.
-- **v2.4.2** — build-time dependency & tooling cleanup (no user-visible change): CI on Node 20, scoped `@rollup/*` plugins, `rollup-plugin-typescript2` → `@rollup/plugin-typescript`, `@rollup/plugin-commonjs` 21→29 (clears `glob@7` / `inflight` / `sourcemap-codec`), ESLint 7→9 flat config, dropped `custom-card-helpers` for a small vendored `src/ha.ts`, committed `package-lock.json` + `npm ci` + lint/typecheck CI gates, HACS validation workflow.
-- **v2.4.3** — cover stale-state bug fix (local #1): refresh `_states[i]` alongside `_position[i]` and pass the fresh state into `_updatecover`; extended `_translatedoor` to animate `opening` / `closing` frames so mid-travel positions render at the reported percentage instead of snapping shut.
-- **v2.5.0** — Draco decoder bundled locally (no runtime fetch from gstatic); Rollup `copyDraco()` plugin; `_defaultDracoDecoderPath()` resolves `./draco/` from `import.meta.url`; `hacs.json` set to `zip_release: true`. Offline / air-gapped and strict-firewall installs work out of the box. (HACS submission review — hacs/default#13010.)
-- **v2.5.1** — HACS packaging fix: 2.5.0's `zip_release: true` + `filename: "hass-3d-floorplan.js"` combo broke HACS installs. Dropped `zip_release`, shipped the three Draco files as separate release assets, switched default decoder path to `new URL('./', import.meta.url)` so it resolves to the card's own folder for both HACS and manual installs.
-- **v2.6.0** — seven upstream-tracker bug fixes (#3–#9): slide-door / cover `direction` + `invert` honored (previously accepted and ignored), level selector works above floor 9 (text badges past MDI's `numeric-9-box-multiple` cap), multi-material GLB children keep their world position (`.attach()` instead of `.add()`), `rerender()` null-guards every dereference, OBJ/MTL loader errors route through a hardened `_onLoadError`, README warns about `obj2gltf` mesh re-splitting.
-- **v2.7.0** — five open-tracker enhancements (#11, #12, #16 partial, #17, #18): full HA `ActionConfig` schema wired through a single `_dispatchAction()` helper, surfaced as per-entity `tap_action` / `hold_action` / `double_tap_action` with fallback to the pre-2.7.0 `action` / `long_press_action` enums; `type3d: color` is clickable (defaults to `homeassistant.toggle` when no `tap_action`); new card-level `sky_background: yes/no` splits the sun-lighting rig from the sky-dome + ground plane so a transparent canvas shows through; new card-level `levelSelectionMode: single | cumulative` for a classic cutaway view that hides N+1 upward. Swipe gestures (the other half of #16) deferred to their own PR.
-- **v2.7.1** — two open-tracker enhancements (#14, #15): curtain cover (`cover.doortype: curtain` with `pane_left` / `pane_right` sliding opposite with the bound entity's `current_position`; auto-detects slide axis), and a new `type3d: position` that moves an object or object-group from HA state (x from the main entity, optional y/z from `y_entity` / `z_entity` or from attributes; `scale`, `offset`, `axis_map`). Originals captured at init; updates are diffed; no drift across ticks.
-
----
-
 ## 🎯 Next Up
 
 Do these first: all are small, and together they would have *caught* several bugs already fixed by hand.
