@@ -49,7 +49,6 @@ A living backlog for **hass-3d-floorplan**. Items are tagged `impact · effort` 
 
 ## 🔐 Security & Supply Chain
 
-- [ ] **Bundle the Draco decoder locally** `med · med` — `draco_decoder_path` defaults to gstatic; `DRACOLoader` fetches *and executes* JS+WASM from that origin with no SRI (remote-code dependency + privacy beacon of the user's IP to Google on every compressed-model load + offline breakage). Bundle it and default to a path relative to the card's own URL; keep the override.
 - [ ] **Document the `unsafe-eval` requirement + surface template failures** `low · small` — even after the injection fix, `new Function` needs `script-src 'unsafe-eval'`; a hardened proxy makes templates throw silently. Document it and add a debug-gated failure indicator.
 - [ ] **Model cache-purge control** `low · small` — the persisted model (which reveals the home's layout) has no eviction/size bound and survives card removal; expose a clear-cache action and delete the bucket when `model_cache: no`.
 - [ ] **Replace edit-mode `window.prompt`** `low · small` — object-name/camera-YAML popups use deprecated, focus-stealing `window.prompt`; use an `ha-dialog`/toast or the debug log.
