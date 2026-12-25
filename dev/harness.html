@@ -13,7 +13,6 @@
 <div id="info">loading…</div>
 <home-assistant></home-assistant>
 <script>
-  // Recreate the shadow-DOM chain the card walks in _ispanel()/_issidebar().
   const ha = document.querySelector('home-assistant');
   const haRoot = ha.attachShadow({ mode: 'open' });
   const main = document.createElement('home-assistant-main');
@@ -39,6 +38,12 @@
   const dpr = params.get('dpr');
   const cache = params.get('cache');
   const debug = params.get('debug');
+  const feat = params.get('feat') || '';
+
+  const RED_DOT =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+  const GREEN_DOT =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNk+M9QDwAEhgGAWJLDWwAAAABJRU5ErkJggg==';
 
   const config = {
     type: 'custom:hass-3d-floorplan',
@@ -60,25 +65,65 @@
   if (cache) config.model_cache = cache;
   if (debug) config.debug = debug;
 
-  const makeHass = (rgb, brightness) => ({
+  if (feat === 'icon') {
+    config.entities.push({
+      entity: 'binary_sensor.test',
+      type3d: 'icon',
+      object_id: 'Box_1',
+      icon: {
+        source: RED_DOT,
+        size: { width: 1, height: 1 },
+        offset: { y: 1 },
+        conditions: [
+          { state: 'on', image: GREEN_DOT },
+          { state: 'off', image: RED_DOT },
+        ],
+      },
+    });
+  }
+  if (feat === 'screen') {
+    config.entities.push({
+      entity: 'binary_sensor.test',
+      type3d: 'screen',
+      object_id: 'Box_1',
+      screen: { source: RED_DOT, refresh_interval: 0, fallback_color: '#000000' },
+    });
+  }
+  if (feat === 'swipe') {
+    const handlerEntity = config.entities.find((e) => e.object_id === 'Box_1');
+    handlerEntity.swipe_left_action = { action: 'call-service', service: 'test.swipe_left', data: {} };
+    handlerEntity.swipe_right_action = { action: 'call-service', service: 'test.swipe_right', data: {} };
+    handlerEntity.swipe_up_action = { action: 'call-service', service: 'test.swipe_up', data: {} };
+    handlerEntity.swipe_down_action = { action: 'call-service', service: 'test.swipe_down', data: {} };
+  }
+
+  const serviceCalls = [];
+  window.__serviceCalls = serviceCalls;
+
+  const makeHass = (rgb, brightness, binaryState) => ({
     states: {
-      'binary_sensor.test': { state: 'on', attributes: { friendly_name: 'Test Sensor' } },
+      'binary_sensor.test': {
+        state: binaryState || 'on',
+        attributes: { friendly_name: 'Test Sensor', entity_picture: RED_DOT },
+      },
       'light.test': {
         state: 'on',
         attributes: { friendly_name: 'Test Light', color_mode: 'rgb', rgb_color: rgb, brightness: brightness },
       },
     },
-    callService: () => {},
+    callService: (domain, service, data) => {
+      serviceCalls.push({ domain, service, data });
+    },
   });
   window.__makeHass = makeHass;
 
   customElements.whenDefined('hass-3d-floorplan').then(() => {
     const card = document.createElement('hass-3d-floorplan');
     card.setConfig(config);
-    card.hass = makeHass([255, 0, 0], 200);
+    card.hass = makeHass([255, 0, 0], 200, 'on');
     window.__huiView.appendChild(card);
     window.__card = card;
-    document.getElementById('info').textContent = 'file=' + file;
+    document.getElementById('info').textContent = 'file=' + file + ' feat=' + feat;
 
     window.__metrics = () => {
       const canvas = card.shadowRoot.querySelector('canvas');
@@ -91,7 +136,6 @@
       };
     };
 
-    // Render once on demand and sample a pixel; used by the smoke test.
     window.__samplePixel = (x, y) => {
       const canvas = card.shadowRoot.querySelector('canvas');
       if (!canvas) return null;
@@ -101,6 +145,42 @@
       c2.height = canvas.height;
       c2.getContext('2d').drawImage(canvas, 0, 0);
       return Array.from(c2.getContext('2d').getImageData(x, y, 1, 1).data);
+    };
+
+    window.__findSprite = (suffix) => {
+      let found = null;
+      card._scene.traverse((obj) => {
+        if (obj && obj.name && obj.name.endsWith(suffix)) found = obj;
+      });
+      return found;
+    };
+
+    window.__findMeshMaterialName = (name) => {
+      const mesh = card._scene.getObjectByName(name);
+      if (!mesh || !mesh.material) return null;
+      return mesh.material.name || null;
+    };
+
+    window.__setState = (binaryState) => {
+      card.hass = makeHass([255, 0, 0], 200, binaryState);
+    };
+
+    window.__sendMouseGesture = (startX, startY, endX, endY, durationMs) => {
+      return new Promise((resolve) => {
+        const content = card.shadowRoot.querySelector('div');
+        const target = content || card;
+        const rect = target.getBoundingClientRect ? target.getBoundingClientRect() : { left: 0, top: 0 };
+        const sx = rect.left + startX;
+        const sy = rect.top + startY;
+        const ex = rect.left + endX;
+        const ey = rect.top + endY;
+        target.dispatchEvent(new MouseEvent('mousedown', { clientX: sx, clientY: sy, bubbles: true }));
+        setTimeout(() => {
+          target.dispatchEvent(new MouseEvent('mousemove', { clientX: ex, clientY: ey, bubbles: true }));
+          target.dispatchEvent(new MouseEvent('mouseup', { clientX: ex, clientY: ey, bubbles: true }));
+          resolve();
+        }, durationMs);
+      });
     };
   });
 </script>

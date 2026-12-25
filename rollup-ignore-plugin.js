@@ -1,8 +1,5 @@
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export default function ignore(userOptions = {}) {
-    // Files need to be absolute paths.
-    // This only works if the file has no exports
-    // and only is imported for its side effects
     const files = userOptions.files || [];
 
     if (files.length === 0) {

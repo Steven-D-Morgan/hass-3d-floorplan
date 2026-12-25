@@ -1,7 +1,3 @@
-// Zero-dependency static server for the Playwright smoke test. Serves the repo
-// root so the harness can load ../dist/hass-3d-floorplan.js and ./dev/models.
-// Sends Last-Modified and honours If-Modified-Since with 304 so the card's
-// model-cache revalidation path behaves as it would against a real server.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -21,7 +17,6 @@ http
   .createServer((req, res) => {
     let rel = decodeURIComponent(req.url.split('?')[0]);
     if (rel === '/') rel = '/dev/harness.html';
-    // Prevent path traversal outside the repo root.
     const file = path.normalize(path.join(ROOT, rel));
     if (!file.startsWith(ROOT)) {
       res.writeHead(403);

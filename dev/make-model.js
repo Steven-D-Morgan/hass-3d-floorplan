@@ -1,7 +1,3 @@
-// Generates a minimal valid GLB (glTF 2.0 binary) used by the Playwright smoke
-// test: an orange cube named Box_1 sitting on a floor named Floor_1, placed in
-// the positive quadrant so the card's default auto-camera frames it.
-// Pure Node — no dependencies — so CI can generate the fixture without gltfpack.
 const fs = require('fs');
 const path = require('path');
 

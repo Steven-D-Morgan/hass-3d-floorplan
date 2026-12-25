@@ -79,6 +79,12 @@ export interface Hass3dFloorplanConfig {
   gesture: any;
   rotate: any;
   position: any;
+  icon: any;
+  screen: any;
+  swipe_left_action?: ActionConfig;
+  swipe_right_action?: ActionConfig;
+  swipe_up_action?: ActionConfig;
+  swipe_down_action?: ActionConfig;
   round_per_second: number;
   axis: string;
   span: string;

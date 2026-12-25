@@ -82,6 +82,16 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
           delete entityConfig.room;
         }
       }
+      if (entityConfig.icon) {
+        if (Object.entries(entityConfig.icon).length === 0) {
+          delete entityConfig.icon;
+        }
+      }
+      if (entityConfig.screen) {
+        if (Object.entries(entityConfig.screen).length === 0) {
+          delete entityConfig.screen;
+        }
+      }
     }
     this._config.object_groups = this._configObjectArray;
     this._config.entities = this._configArray;
@@ -206,6 +216,22 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
       visible: false,
     };
 
+    const iconOptions = {
+      icon: 'image',
+      name: 'Icon',
+      secondary: 'Floating state-driven icon above the object.',
+      show: false,
+      visible: false,
+    };
+
+    const screenOptions = {
+      icon: 'television',
+      name: 'Screen',
+      secondary: 'Paint a camera or media_player image onto the mesh.',
+      show: false,
+      visible: false,
+    };
+
     const objectGroupOptions = {
       icon: 'cube-unfolded',
       name: 'Objects',
@@ -243,6 +269,8 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
         rotate: { ...rotateOptions },
         gesture: { ...gestureOptions },
         position: { ...positionOptions },
+        icon: { ...iconOptions },
+        screen: { ...screenOptions },
       },
     };
 
@@ -685,7 +713,7 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
                 ${this._createColorConditionElement(index)} ${this._createHideElement(index)}
                 ${this._createShowElement(index)} ${this._createTextElement(index)} ${this._createGestureElement(index)}
                 ${this._createDoorElement(index)} ${this._createCoverElement(index)} ${this._createRotateElement(index)}
-                ${this._createPositionElement(index)}
+                ${this._createPositionElement(index)} ${this._createIconElement(index)} ${this._createScreenElement(index)}
               </div>
             `
           : ''}
@@ -1481,6 +1509,8 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
                   <mwc-list-item value="gesture">gesture</mwc-list-item>
                   <mwc-list-item value="camera">camera</mwc-list-item>
                   <mwc-list-item value="position">position</mwc-list-item>
+                  <mwc-list-item value="icon">icon</mwc-list-item>
+                  <mwc-list-item value="screen">screen</mwc-list-item>
                 </h3d-select>
                 ${!this._objects
                   ? html`
@@ -2721,6 +2751,179 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
     `;
   }
 
+  private _createIconElement(index): TemplateResult {
+    const options = this._options.entities.options.entities[index].options.icon;
+    const config = this._configArray[index];
+    const visible: boolean = config.type3d ? config.type3d === 'icon' : false;
+    if (visible) {
+      config.icon = { ...config.icon };
+      if (!config.icon.size) config.icon.size = {};
+      else config.icon.size = { ...config.icon.size };
+      if (!config.icon.offset) config.icon.offset = {};
+      else config.icon.offset = { ...config.icon.offset };
+    }
+    return html`
+      ${visible
+        ? html`
+            <div class="category" id="icon">
+              <div
+                class="sub-category"
+                @click=${this._toggleThing}
+                .options=${options}
+                .optionsTarget=${this._options.entities.options.entities[index].options}
+              >
+                <div class="row">
+                  <ha-icon .icon=${`mdi:${options.icon}`}></ha-icon>
+                  <div class="title">${options.name}</div>
+                  <ha-icon
+                    .icon=${options.show ? `mdi:chevron-up` : `mdi:chevron-down`}
+                    style="margin-left: auto;"
+                  ></ha-icon>
+                </div>
+                <div class="secondary">${options.secondary}</div>
+              </div>
+              ${options.show
+                ? html`
+                    <div class="card-options" style="display: flex; flex-direction: column; align-items: left;">
+                      ${index !== null
+                        ? html`
+                            <h3d-textfield
+                              label="Source (URL or 'entity_picture')"
+                              .value=${config.icon.source ? config.icon.source : ''}
+                              .configObject=${config.icon}
+                              .configAttribute=${'source'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Width (world units)"
+                              type="number"
+                              .value=${config.icon.size.width !== undefined ? config.icon.size.width : ''}
+                              .configObject=${config.icon.size}
+                              .configAttribute=${'width'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Height (world units)"
+                              type="number"
+                              .value=${config.icon.size.height !== undefined ? config.icon.size.height : ''}
+                              .configObject=${config.icon.size}
+                              .configAttribute=${'height'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Offset X"
+                              type="number"
+                              .value=${config.icon.offset.x !== undefined ? config.icon.offset.x : ''}
+                              .configObject=${config.icon.offset}
+                              .configAttribute=${'x'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Offset Y (above the top)"
+                              type="number"
+                              .value=${config.icon.offset.y !== undefined ? config.icon.offset.y : ''}
+                              .configObject=${config.icon.offset}
+                              .configAttribute=${'y'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Offset Z"
+                              type="number"
+                              .value=${config.icon.offset.z !== undefined ? config.icon.offset.z : ''}
+                              .configObject=${config.icon.offset}
+                              .configAttribute=${'z'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-select
+                              label="Hide when unavailable"
+                              @selected=${this._valueChanged}
+                              .value=${config.icon.hide_on_unavailable ? config.icon.hide_on_unavailable : null}
+                              .configObject=${config.icon}
+                              .configAttribute=${'hide_on_unavailable'}
+                              .ignoreNull=${false}
+                              @closed=${(ev) => ev.stopPropagation()}
+                            >
+                              <mwc-list-item></mwc-list-item>
+                              <mwc-list-item value="yes">yes</mwc-list-item>
+                              <mwc-list-item value="no">no</mwc-list-item>
+                            </h3d-select>
+                          `
+                        : ''}
+                    </div>
+                  `
+                : ''}
+            </div>
+          `
+        : ''}
+    `;
+  }
+
+  private _createScreenElement(index): TemplateResult {
+    const options = this._options.entities.options.entities[index].options.screen;
+    const config = this._configArray[index];
+    const visible: boolean = config.type3d ? config.type3d === 'screen' : false;
+    if (visible) {
+      config.screen = { ...config.screen };
+    }
+    return html`
+      ${visible
+        ? html`
+            <div class="category" id="screen">
+              <div
+                class="sub-category"
+                @click=${this._toggleThing}
+                .options=${options}
+                .optionsTarget=${this._options.entities.options.entities[index].options}
+              >
+                <div class="row">
+                  <ha-icon .icon=${`mdi:${options.icon}`}></ha-icon>
+                  <div class="title">${options.name}</div>
+                  <ha-icon
+                    .icon=${options.show ? `mdi:chevron-up` : `mdi:chevron-down`}
+                    style="margin-left: auto;"
+                  ></ha-icon>
+                </div>
+                <div class="secondary">${options.secondary}</div>
+              </div>
+              ${options.show
+                ? html`
+                    <div class="card-options" style="display: flex; flex-direction: column; align-items: left;">
+                      ${index !== null
+                        ? html`
+                            <h3d-textfield
+                              label="Source (URL or 'entity_picture')"
+                              .value=${config.screen.source ? config.screen.source : ''}
+                              .configObject=${config.screen}
+                              .configAttribute=${'source'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Refresh interval (seconds)"
+                              type="number"
+                              min="0"
+                              .value=${config.screen.refresh_interval !== undefined ? config.screen.refresh_interval : ''}
+                              .configObject=${config.screen}
+                              .configAttribute=${'refresh_interval'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                            <h3d-textfield
+                              label="Fallback color (when no image)"
+                              .value=${config.screen.fallback_color ? config.screen.fallback_color : ''}
+                              .configObject=${config.screen}
+                              .configAttribute=${'fallback_color'}
+                              @input=${this._valueChanged}
+                            ></h3d-textfield>
+                          `
+                        : ''}
+                    </div>
+                  `
+                : ''}
+            </div>
+          `
+        : ''}
+    `;
+  }
+
   private _createGestureElement(index): TemplateResult {
     const options = this._options.entities.options.entities[index].options.gesture;
     const config = this._configArray[index];
@@ -3052,6 +3255,14 @@ export class Hass3dFloorplanEditor extends LitElement implements LovelaceCardEdi
             case 'position':
               let { position, ...positionObject } = ev.target.configObject;
               newobject = positionObject;
+              break;
+            case 'icon':
+              let { icon, ...iconObject } = ev.target.configObject;
+              newobject = iconObject;
+              break;
+            case 'screen':
+              let { screen, ...screenObject } = ev.target.configObject;
+              newobject = screenObject;
               break;
           }
           console.log(newobject);

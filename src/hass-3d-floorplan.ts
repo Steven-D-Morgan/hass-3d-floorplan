@@ -90,6 +90,12 @@ export class Hass3dFloorplan extends LitElement {
   private _lights?: string[];
   private _rooms?: string[];
   private _sprites?: string[];
+  private _icons?: string[];
+  private _iconurls?: string[];
+  private _screens?: string[];
+  private _screenurls?: string[];
+  private _screenRefreshTimers?: Array<number | null>;
+  private _screenRefreshIntervals?: number[];
   private _canvas?: HTMLCanvasElement[];
   private _unit_of_measurement?: string[];
   private _text?: string[];
@@ -130,9 +136,11 @@ export class Hass3dFloorplan extends LitElement {
   private _performActionListener: EventListener;
   private _clickStart?: number;
   private _mousedownEventListener: EventListener;
+  private _mousemoveEventListener: EventListener;
   private _longpressTimeout: any;
   private _mouseupEventListener: EventListener;
   private _currentIntersections: THREE.Intersection[];
+  private _swipeStart: { x: number; y: number; t: number; entityIdx: number } | null;
   private _changeListener: EventListener;
   private _cardObscured: boolean;
   private _card?: HTMLElement;
@@ -173,13 +181,41 @@ export class Hass3dFloorplan extends LitElement {
       this._performAction(evt);
     };
     this._mousedownEventListener = (evt) => this._mousedownEvent(evt);
+    this._mousemoveEventListener = (evt) => this._mousemoveEvent(evt);
     this._mouseupEventListener = (evt) => {
       if (this._longpressTimeout) {
         clearTimeout(this._longpressTimeout);
         this._longpressTimeout = null;
       }
 
-      
+      if (this._swipeStart) {
+        const dx = this._pointerX(evt) - this._swipeStart.x;
+        const dy = this._pointerY(evt) - this._swipeStart.y;
+        const dt = Date.now() - this._swipeStart.t;
+        const entityIdx = this._swipeStart.entityIdx;
+        this._swipeStart = null;
+        if (this._controls) {
+          this._controls.enabled = this._config.lock_camera != 'yes';
+        }
+        const dir = this._classifySwipe(dx, dy, dt);
+        if (dir) {
+          const entity = this._config.entities[entityIdx];
+          const action =
+            dir === 'left'
+              ? entity.swipe_left_action
+              : dir === 'right'
+              ? entity.swipe_right_action
+              : dir === 'up'
+              ? entity.swipe_up_action
+              : entity.swipe_down_action;
+          if (action) {
+            this._dispatchAction(action, entity, []);
+            this._clickStart = null;
+            return;
+          }
+        }
+      }
+
       if (this._clickStart && Date.now() - this._clickStart < 200) {
         if (this._config.click == 'yes' || this._selectionModeEnabled) {
           this._firEvent(evt);
@@ -478,7 +514,11 @@ export class Hass3dFloorplan extends LitElement {
       this._content.removeEventListener('dblclick', this._performActionListener);
       this._content.removeEventListener('touchstart', this._performActionListener);
       this._content.removeEventListener('keydown', this._performActionListener);
+      this._content.removeEventListener('mousedown', this._mousedownEventListener);
+      this._content.removeEventListener('mousemove', this._mousemoveEventListener);
+      this._content.removeEventListener('mouseup', this._mouseupEventListener);
     }
+    this._clearScreenRefreshTimers();
     if (this._controls) {
       this._controls.removeEventListener('change', this._changeListener);
     }
@@ -706,6 +746,70 @@ export class Hass3dFloorplan extends LitElement {
     this._currentIntersections = this._getintersect(e);
     this._clickStart = Date.now();
     this._longpressTimeout = setTimeout(() => this._longPressEvent(e), 600);
+
+    this._swipeStart = null;
+    if (this._currentIntersections.length > 0 && this._currentIntersections[0].object.name) {
+      const name = this._currentIntersections[0].object.name;
+      for (let i = 0; i < this._config.entities.length; i++) {
+        const entity = this._config.entities[i];
+        if (!this._hasSwipeAction(entity)) continue;
+        const objs = this._object_ids[i] && this._object_ids[i].objects ? this._object_ids[i].objects : [];
+        for (let j = 0; j < objs.length; j++) {
+          if (objs[j].object_id === name) {
+            this._swipeStart = {
+              x: this._pointerX(e),
+              y: this._pointerY(e),
+              t: Date.now(),
+              entityIdx: i,
+            };
+            if (this._controls) this._controls.enabled = false;
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  private _mousemoveEvent(_e: any): void {
+    return;
+  }
+
+  private _hasSwipeAction(entity: Hass3dFloorplanConfig): boolean {
+    return !!(
+      entity.swipe_left_action ||
+      entity.swipe_right_action ||
+      entity.swipe_up_action ||
+      entity.swipe_down_action
+    );
+  }
+
+  private _pointerX(e: any): number {
+    if (typeof e.clientX === 'number') return e.clientX;
+    if (e.touches && e.touches[0]) return e.touches[0].clientX;
+    if (e.changedTouches && e.changedTouches[0]) return e.changedTouches[0].clientX;
+    return 0;
+  }
+
+  private _pointerY(e: any): number {
+    if (typeof e.clientY === 'number') return e.clientY;
+    if (e.touches && e.touches[0]) return e.touches[0].clientY;
+    if (e.changedTouches && e.changedTouches[0]) return e.changedTouches[0].clientY;
+    return 0;
+  }
+
+  private _classifySwipe(dx: number, dy: number, dt: number): 'left' | 'right' | 'up' | 'down' | null {
+    const minDistance = 40;
+    const maxDuration = 400;
+    const ratio = 2;
+
+    if (dt > maxDuration) return null;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    const distance = Math.sqrt(absX * absX + absY * absY);
+    if (distance < minDistance) return null;
+    if (absX > absY * ratio) return dx > 0 ? 'right' : 'left';
+    if (absY > absX * ratio) return dy > 0 ? 'down' : 'up';
+    return null;
   }
 
   private _firEvent(e: any): void {
@@ -1161,6 +1265,12 @@ export class Hass3dFloorplan extends LitElement {
           this._lights = [];
           this._rooms = [];
           this._sprites = [];
+          this._icons = [];
+          this._iconurls = [];
+          this._screens = [];
+          this._screenurls = [];
+          this._screenRefreshTimers = [];
+          this._screenRefreshIntervals = [];
           this._canvas = [];
           this._text = [];
           this._spritetext = [];
@@ -1223,6 +1333,28 @@ export class Hass3dFloorplan extends LitElement {
               } else {
                 this._lights.push('');
               }
+              if (entity.type3d == 'icon') {
+                this._icons.push(entity.object_id + '_icon');
+                this._iconurls.push('');
+              } else {
+                this._icons.push('');
+                this._iconurls.push('');
+              }
+              if (entity.type3d == 'screen') {
+                this._screens.push(entity.object_id);
+                this._screenurls.push('');
+                this._screenRefreshTimers.push(null);
+                const rawInterval = entity.screen && entity.screen.refresh_interval !== undefined
+                  ? Number(entity.screen.refresh_interval)
+                  : 30;
+                const interval = isFinite(rawInterval) && rawInterval > 0 ? rawInterval * 1000 : 0;
+                this._screenRefreshIntervals.push(interval);
+              } else {
+                this._screens.push('');
+                this._screenurls.push('');
+                this._screenRefreshTimers.push(null);
+                this._screenRefreshIntervals.push(0);
+              }
               let i = this._color.push([255, 255, 255]) - 1;
               const attributes = hass.states[entity.entity].attributes;
               if (attributes['color_mode'] == 'color_temp' && attributes['color_temp']) {
@@ -1243,6 +1375,12 @@ export class Hass3dFloorplan extends LitElement {
               this._spritetext.push('');
               this._rooms.push('');
               this._sprites.push('');
+              this._icons.push('');
+              this._iconurls.push('');
+              this._screens.push('');
+              this._screenurls.push('');
+              this._screenRefreshTimers.push(null);
+              this._screenRefreshIntervals.push(0);
               this._position.push(null);
               this._lights.push('');
               this._color.push([255, 255, 255]);
@@ -1348,6 +1486,16 @@ export class Hass3dFloorplan extends LitElement {
               } else if (entity.type3d == 'position') {
                 this._states[i] = state;
                 if (this._updateposition(entity, i)) {
+                  torerender = true;
+                }
+              } else if (entity.type3d == 'icon') {
+                this._states[i] = state;
+                if (this._updateicon(entity, i)) {
+                  torerender = true;
+                }
+              } else if (entity.type3d == 'screen') {
+                this._states[i] = state;
+                if (this._updatescreen(entity, i)) {
                   torerender = true;
                 }
               } else if (this._states[i] !== state) {
@@ -1952,6 +2100,7 @@ export class Hass3dFloorplan extends LitElement {
       render(this._getSelectionBar(), this._selectionbar);
 
       this._content.addEventListener('mousedown', this._mousedownEventListener);
+      this._content.addEventListener('mousemove', this._mousemoveEventListener);
       this._content.addEventListener('mouseup', this._mouseupEventListener);
       this._content.addEventListener('dblclick', this._performActionListener);
       this._content.addEventListener('touchstart', this._performActionListener);
@@ -3054,6 +3203,10 @@ export class Hass3dFloorplan extends LitElement {
             } else if (entity.type3d == 'room') {
               this._createroom(entity, i);
               this._updateroom(entity, this._spritetext[i], this._unit_of_measurement[i], i);
+            } else if (entity.type3d == 'icon') {
+              this._createicon(entity, i);
+            } else if (entity.type3d == 'screen') {
+              this._createscreen(entity, i);
             }
           }
         });
@@ -3392,6 +3545,286 @@ export class Hass3dFloorplan extends LitElement {
       obj.position.set(orig.x + finalX, orig.y + finalY, orig.z + finalZ);
     });
     return true;
+  }
+
+  private _resolveIconSource(entity: Hass3dFloorplanConfig, i: number): string {
+    if (!entity.icon) return '';
+    const state = this._states[i];
+
+    if (Array.isArray(entity.icon.conditions)) {
+      for (const cond of entity.icon.conditions) {
+        if (cond && cond.state === state) {
+          return cond.image || '';
+        }
+      }
+    }
+
+    const source = entity.icon.source;
+    if (source === 'entity_picture') {
+      const st = this._hass.states[entity.entity];
+      if (st && st.attributes && st.attributes.entity_picture) {
+        return st.attributes.entity_picture;
+      }
+      return '';
+    }
+    if (typeof source === 'string' && source.length > 0) {
+      return source;
+    }
+    return '';
+  }
+
+  private _createicon(entity: Hass3dFloorplanConfig, i: number): void {
+    if (!entity.icon) {
+      console.warn(
+        'hass-3d-floorplan: type3d: icon on <' + entity.entity + '> requires an "icon:" block; skipping',
+      );
+      return;
+    }
+
+    const firstObj = this._object_ids[i] && this._object_ids[i].objects
+      ? this._object_ids[i].objects[0]
+      : null;
+    if (!firstObj) return;
+    const anchor: any = this._scene.getObjectByName(firstObj.object_id);
+    if (!anchor) {
+      console.warn(
+        'hass-3d-floorplan: type3d: icon on <' +
+          entity.entity +
+          '> could not find anchor object <' +
+          firstObj.object_id +
+          '>',
+      );
+      return;
+    }
+
+    const box = new THREE.Box3().setFromObject(anchor);
+    const size = new THREE.Vector3().subVectors(box.max, box.min);
+
+    const sizeW =
+      entity.icon.size && entity.icon.size.width !== undefined ? Number(entity.icon.size.width) : 100;
+    const sizeH =
+      entity.icon.size && entity.icon.size.height !== undefined ? Number(entity.icon.size.height) : 100;
+
+    const sprite = new THREE.Sprite();
+    sprite.name = this._icons[i];
+    sprite.scale.set(sizeW, sizeH, 1);
+
+    const offX = entity.icon.offset && entity.icon.offset.x !== undefined ? Number(entity.icon.offset.x) : 0;
+    const offY =
+      entity.icon.offset && entity.icon.offset.y !== undefined ? Number(entity.icon.offset.y) : sizeH / 2;
+    const offZ = entity.icon.offset && entity.icon.offset.z !== undefined ? Number(entity.icon.offset.z) : 0;
+
+    sprite.position.set(
+      box.min.x + size.x / 2 + offX,
+      box.max.y + offY,
+      box.min.z + size.z / 2 + offZ,
+    );
+    sprite.visible = false;
+
+    const level =
+      anchor.userData && typeof anchor.userData.level === 'number' ? anchor.userData.level : 0;
+    if (this._levels[level]) {
+      this._levels[level].add(sprite);
+    } else {
+      this._scene.add(sprite);
+    }
+
+    this._updateicon(entity, i);
+  }
+
+  private _updateicon(entity: Hass3dFloorplanConfig, i: number): boolean {
+    if (!this._icons[i]) return false;
+    const sprite = this._scene.getObjectByName(this._icons[i]) as THREE.Sprite;
+    if (!sprite) return false;
+
+    const url = this._resolveIconSource(entity, i);
+    const hideOnUnavailable = entity.icon && entity.icon.hide_on_unavailable === 'yes';
+    const st = this._hass.states[entity.entity];
+    const stateVal = st ? st.state : 'unavailable';
+
+    if (url === '' || (hideOnUnavailable && (stateVal === 'unavailable' || stateVal === 'unknown'))) {
+      if (sprite.visible) {
+        sprite.visible = false;
+        return true;
+      }
+      return false;
+    }
+
+    if (url === this._iconurls[i] && sprite.material && (sprite.material as THREE.SpriteMaterial).map) {
+      if (!sprite.visible) {
+        sprite.visible = true;
+        return true;
+      }
+      return false;
+    }
+
+    this._iconurls[i] = url;
+    this._applyIconUrl(url, sprite);
+    return true;
+  }
+
+  private _applyIconUrl(url: string, sprite: THREE.Sprite): void {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const texture = new THREE.Texture(img);
+        texture.needsUpdate = true;
+
+        const oldMat = sprite.material as THREE.SpriteMaterial | undefined;
+        if (oldMat && oldMat.map && oldMat.map.dispose) oldMat.map.dispose();
+        if (oldMat && oldMat.dispose) oldMat.dispose();
+
+        sprite.material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+        sprite.visible = true;
+        this._render();
+      } catch (err) {
+        console.warn('hass-3d-floorplan: icon texture apply failed for ' + url, err);
+      }
+    };
+    img.onerror = () => {
+      console.warn('hass-3d-floorplan: icon image failed to load: ' + url);
+    };
+    img.src = url;
+  }
+
+  private _resolveScreenUrl(entity: Hass3dFloorplanConfig): string {
+    if (!entity.screen) return '';
+    const source = entity.screen.source;
+    if (!source || source === 'entity_picture') {
+      const st = this._hass.states[entity.entity];
+      if (st && st.attributes && st.attributes.entity_picture) {
+        return st.attributes.entity_picture;
+      }
+      return '';
+    }
+    if (typeof source === 'string' && source.length > 0) {
+      return source;
+    }
+    return '';
+  }
+
+  private _createscreen(entity: Hass3dFloorplanConfig, i: number): void {
+    if (!this._screens[i]) return;
+    const mesh: any = this._scene.getObjectByName(this._screens[i]);
+    if (!mesh) {
+      console.warn(
+        'hass-3d-floorplan: type3d: screen on <' +
+          entity.entity +
+          '> could not find mesh <' +
+          this._screens[i] +
+          '>',
+      );
+      return;
+    }
+    if (!(mesh instanceof THREE.Mesh)) {
+      console.warn(
+        'hass-3d-floorplan: type3d: screen on <' + entity.entity + '> target is not a mesh; skipping',
+      );
+      return;
+    }
+    this._updatescreen(entity, i);
+    this._armScreenTimer(entity, i);
+  }
+
+  private _armScreenTimer(entity: Hass3dFloorplanConfig, i: number): void {
+    const interval = this._screenRefreshIntervals[i];
+    if (!interval) return;
+    if (this._screenRefreshTimers[i] !== null) {
+      clearInterval(this._screenRefreshTimers[i] as any);
+    }
+    const handle = setInterval(() => {
+      if (this._cardObscured) return;
+      const url = this._resolveScreenUrl(entity);
+      if (!url) return;
+      const mesh: any = this._scene.getObjectByName(this._screens[i]);
+      if (!mesh || !(mesh instanceof THREE.Mesh)) return;
+      const bustedUrl = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_hf3d=' + Date.now();
+      this._applyScreenUrl(bustedUrl, mesh, entity, i);
+    }, interval);
+    this._screenRefreshTimers[i] = handle as any;
+  }
+
+  private _updatescreen(entity: Hass3dFloorplanConfig, i: number): boolean {
+    if (!this._screens[i]) return false;
+    const mesh: any = this._scene.getObjectByName(this._screens[i]);
+    if (!mesh || !(mesh instanceof THREE.Mesh)) return false;
+
+    const url = this._resolveScreenUrl(entity);
+    if (!url) {
+      const fallback = entity.screen && entity.screen.fallback_color;
+      if (fallback && (!this._screenurls[i] || this._screenurls[i] !== 'f3d-fallback')) {
+        this._applyScreenFallback(mesh, fallback);
+        this._screenurls[i] = 'f3d-fallback';
+        return true;
+      }
+      return false;
+    }
+
+    if (url === this._screenurls[i]) return false;
+    this._screenurls[i] = url;
+    this._applyScreenUrl(url, mesh, entity, i);
+    return true;
+  }
+
+  private _applyScreenFallback(mesh: THREE.Mesh, color: string): void {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color) });
+    mat.name = 'f3dmat' + mesh.name;
+    const oldMat = mesh.material as any;
+    if (oldMat && oldMat.map && oldMat.map.dispose) oldMat.map.dispose();
+    if (oldMat && oldMat.dispose && oldMat.name && oldMat.name.startsWith('f3dmat')) oldMat.dispose();
+    mesh.material = mat;
+  }
+
+  private _applyScreenUrl(
+    url: string,
+    mesh: THREE.Mesh,
+    entity: Hass3dFloorplanConfig,
+    _i: number,
+  ): void {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const fileExt = this._config.objfile ? this._config.objfile.split('?')[0].split('.').pop() : '';
+    img.onload = () => {
+      try {
+        const texture = new THREE.Texture(img);
+        if (fileExt === 'glb') texture.flipY = false;
+        texture.needsUpdate = true;
+
+        const oldMat = mesh.material as any;
+        if (oldMat && oldMat.name && oldMat.name.startsWith('f3dmat')) {
+          if (oldMat.map && oldMat.map.dispose) oldMat.map.dispose();
+          (oldMat as THREE.MeshBasicMaterial).map = texture;
+          (oldMat as THREE.MeshBasicMaterial).needsUpdate = true;
+        } else {
+          const mat = new THREE.MeshBasicMaterial({ map: texture, transparent: true });
+          mat.name = 'f3dmat' + mesh.name;
+          mesh.material = mat;
+        }
+        this._render();
+      } catch (err) {
+        console.warn('hass-3d-floorplan: screen texture apply failed for ' + url, err);
+      }
+    };
+    img.onerror = () => {
+      console.warn('hass-3d-floorplan: screen image failed to load: ' + url);
+      const fallback = entity.screen && entity.screen.fallback_color;
+      if (fallback) {
+        this._applyScreenFallback(mesh, fallback);
+      }
+    };
+    img.src = url;
+  }
+
+  private _clearScreenRefreshTimers(): void {
+    if (!this._screenRefreshTimers) return;
+    for (let i = 0; i < this._screenRefreshTimers.length; i++) {
+      const h = this._screenRefreshTimers[i];
+      if (h !== null) {
+        clearInterval(h as any);
+        this._screenRefreshTimers[i] = null;
+      }
+    }
   }
 
   private _createTextCanvas(entity: Hass3dFloorplanConfig, text: string, uom: string): HTMLCanvasElement {
