@@ -20,10 +20,10 @@ A living backlog for **hass-3d-floorplan**. Items are tagged `impact · effort` 
 ## 🚀 Features (entity bindings & UX)
 
 - [ ] **Numeric threshold + gradient color conditions** `high · med` — every state binding matches by *exact string equality*, so continuous sensors (temp/humidity/battery/CO₂/power) can't drive color or a gradient. Add operators (`>`, `>=`, `<`, `<=`, `between`) and optional min/max interpolation, plus a numeric-aware editor field. Keep exact-string as default. _The single biggest sensor-visualization gap._
-- [ ] **Paint `entity_picture` onto a mesh** `high · large` — one binding maps an entity's picture onto a material, unlocking camera walls, TV screens (media_player art), and person avatars. Ship snapshot-refresh first; live MJPEG/HLS is CORS/auth-heavy.
+- [ ] **Live camera/media streams onto a mesh** `med · large` — the v2.7.2 `type3d: screen` binding paints snapshot frames (`entity_picture` refreshed every N seconds). The remaining lift is live MJPEG/HLS: CORS/auth-heavy, and worth scoping once the three.js r152 color-management flip has landed so stream colors reconcile with the rest of the scene in one pass.
 - [ ] **First-class `climate`/thermostat type** `med · med` — read `current_temperature`/`hvac_action` for a temp-driven room tint + setpoint label. Pairs with numeric color conditions.
 - [ ] **`gesture` service data/target** `med · small` — `gesture` only sends `{ entity_id }`; an optional `data`/`target` field unlocks `scene.turn_on`, script variables, `vacuum.send_command`, `cover.set_position`, etc.
-- [ ] **Full HA `tap_action`/`hold_action` schema** `med · med` — per-object interaction is a 3-option dropdown; users expect navigate/url/call-service/toggle/assist/none. `handleAction` is already imported but bypassed, and a long-press path exists but isn't surfaced in the editor.
+- [ ] **Surface the full HA `tap_action`/`hold_action` schema in the editor** `med · med` — per-object interaction is a 3-option dropdown in the UI; users expect navigate/url/call-service/toggle/assist/none. The runtime side is in: `_dispatchAction` (v2.7.0) and the full set of action fields — `tap_action`, `hold_action`, `double_tap_action`, and `swipe_{left,right,up,down}_action` (v2.7.2) — are wired through `handleAction` in YAML. The remaining work is **editor surfacing**, which the data-driven editor refactor on the v3.0.0 roadmap picks up for all of them at once.
 - [ ] **Object-ID discovery helper** `med · med` _(added)_ — the #1 onboarding friction is finding object names. Add a mode that overlays/echoes the object name on hover (not just click), or a one-click "export object list" so bindings are easy to author.
 - [ ] **Weather-driven sky** `low · med` — link the sky to a `weather.*` entity for overcast dimming/cloud, instead of only `sun.sun`.
 
@@ -92,4 +92,4 @@ The CI log is noisy with deprecations and `npm audit` reports vulnerabilities. K
 
 ---
 
-_Last updated: 2026-12-20 (v2.7.1). Ratings are guidance, not gospel — revisit as the code changes._
+_Last updated: 2026-12-25 (v2.7.2). Ratings are guidance, not gospel — revisit as the code changes._
